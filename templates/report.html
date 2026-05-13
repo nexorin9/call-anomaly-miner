@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>叫号异常模式挖掘报告</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: #f5f7fa;
+            color: #333;
+            line-height: 1.6;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            border-radius: 12px;
+            margin-bottom: 24px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 10px;
+        }
+        .header .meta {
+            opacity: 0.9;
+            font-size: 14px;
+        }
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 24px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+        }
+        .card h2 {
+            font-size: 18px;
+            color: #2c3e50;
+            margin-bottom: 16px;
+            padding-bottom: 12px;
+            border-bottom: 2px solid #ecf0f1;
+        }
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+        .stat-card {
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 20px;
+            text-align: center;
+        }
+        .stat-card .value {
+            font-size: 32px;
+            font-weight: bold;
+            color: #667eea;
+        }
+        .stat-card .label {
+            font-size: 14px;
+            color: #7f8c8d;
+            margin-top: 4px;
+        }
+        .stat-card.high .value { color: #e74c3c; }
+        .stat-card.medium .value { color: #f39c12; }
+        .stat-card.low .value { color: #27ae60; }
+        .anomaly-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .anomaly-table th,
+        .anomaly-table td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ecf0f1;
+        }
+        .anomaly-table th {
+            background-color: #f8f9fa;
+            font-weight: 600;
+            color: #2c3e50;
+        }
+        .anomaly-table tr:hover {
+            background-color: #f8f9fa;
+        }
+        .severity-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .severity-high {
+            background-color: #fde8e8;
+            color: #e74c3c;
+        }
+        .severity-medium {
+            background-color: #fef3e2;
+            color: #f39c12;
+        }
+        .severity-low {
+            background-color: #e8f8f0;
+            color: #27ae60;
+        }
+        .chart-container {
+            width: 100%;
+            height: 300px;
+        }
+        .no-data {
+            text-align: center;
+            color: #95a5a6;
+            padding: 40px;
+        }
+        .footer {
+            text-align: center;
+            color: #95a5a6;
+            font-size: 12px;
+            padding: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>叫号异常模式挖掘报告</h1>
+            <div class="meta">
+                <span>生成时间: {{ report_time }}</span>
+                <span> | </span>
+                <span>数据来源: {{ data_source }}</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>异常概览</h2>
+            <div class="summary-grid">
+                <div class="stat-card">
+                    <div class="value">{{ summary.total_anomalies }}</div>
+                    <div class="label">总异常数</div>
+                </div>
+                <div class="stat-card high">
+                    <div class="value">{{ summary.high_count }}</div>
+                    <div class="label">高危</div>
+                </div>
+                <div class="stat-card medium">
+                    <div class="value">{{ summary.medium_count }}</div>
+                    <div class="label">中危</div>
+                </div>
+                <div class="stat-card low">
+                    <div class="value">{{ summary.low_count }}</div>
+                    <div class="label">低危</div>
+                </div>
+            </div>
+            <div class="summary-grid">
+                <div class="stat-card">
+                    <div class="value">{{ summary.avg_score | default(0) }}</div>
+                    <div class="label">平均评分</div>
+                </div>
+                <div class="stat-card">
+                    <div class="value">{{ summary.max_score | default(0) }}</div>
+                    <div class="label">最高评分</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>异常类型分布</h2>
+            <div id="type-chart" class="chart-container"></div>
+        </div>
+
+        <div class="card">
+            <h2>严重级别分布</h2>
+            <div id="severity-chart" class="chart-container"></div>
+        </div>
+
+        <div class="card">
+            <h2>详细异常清单</h2>
+            {% if anomalies %}
+            <table class="anomaly-table">
+                <thead>
+                    <tr>
+                        <th>序号</th>
+                        <th>严重级别</th>
+                        <th>异常类型</th>
+                        <th>评分</th>
+                        <th>描述</th>
+                        <th>关联ID</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for anomaly in anomalies %}
+                    <tr>
+                        <td>{{ loop.index }}</td>
+                        <td><span class="severity-badge severity-{{ anomaly.severity }}">{{ anomaly.severity }}</span></td>
+                        <td>{{ anomaly.anomaly_type }}</td>
+                        <td>{{ anomaly.score }}</td>
+                        <td>{{ anomaly.description }}</td>
+                        <td>
+                            {% if anomaly.patient_id %}患者: {{ anomaly.patient_id }}{% endif %}
+                            {% if anomaly.doctor_id %} 医生: {{ anomaly.doctor_id }}{% endif %}
+                            {% if anomaly.room %} 诊室: {{ anomaly.room }}{% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <div class="no-data">未检测到异常</div>
+            {% endif %}
+        </div>
+
+        <div class="card">
+            <h2>按医生统计</h2>
+            <div id="doctor-chart" class="chart-container"></div>
+        </div>
+
+        {% if heatmap_data %}
+        <div class="card">
+            <h2>叫号时间热力图</h2>
+            <p style="color:#7f8c8d;font-size:14px;margin-bottom:16px;">横轴为时间（小时），纵轴为医生，颜色深浅表示叫号量</p>
+            <div id="heatmap-chart" class="chart-container"></div>
+        </div>
+        {% endif %}
+
+        <div class="footer">
+            <p>叫号异常模式挖掘工具 | 基于 PrefixSpan 算法</p>
+        </div>
+    </div>
+
+    <script>
+        // 异常类型分布图
+        var typeChart = echarts.init(document.getElementById('type-chart'));
+        typeChart.setOption({
+            tooltip: { trigger: 'item' },
+            legend: { bottom: 0 },
+            series: [{
+                type: 'pie',
+                radius: ['40%', '70%'],
+                avoidLabelOverlap: false,
+                itemStyle: { borderRadius: 10, borderColor: '#fff', borderWidth: 2 },
+                label: { show: true, formatter: '{b}: {c} ({d}%)' },
+                data: {{ type_distribution | tojson }}
+            }]
+        });
+
+        // 严重级别分布图
+        var severityChart = echarts.init(document.getElementById('severity-chart'));
+        severityChart.setOption({
+            tooltip: { trigger: 'axis' },
+            legend: { data: ['数量'], bottom: 0 },
+            xAxis: { type: 'category', data: {{ severity_labels | tojson }} },
+            yAxis: { type: 'value' },
+            series: [{
+                name: '数量',
+                type: 'bar',
+                data: {{ severity_data | tojson }},
+                itemStyle: {
+                    color: function(params) {
+                        var colors = ['#e74c3c', '#f39c12', '#27ae60'];
+                        return colors[params.dataIndex];
+                    }
+                }
+            }]
+        });
+
+        // 医生统计图
+        var doctorChart = echarts.init(document.getElementById('doctor-chart'));
+        doctorChart.setOption({
+            tooltip: { trigger: 'axis' },
+            legend: { data: ['叫号量'], bottom: 0 },
+            xAxis: { type: 'category', data: {{ doctor_labels | tojson }}, axisLabel: { rotate: 45 } },
+            yAxis: { type: 'value' },
+            series: [{
+                name: '叫号量',
+                type: 'bar',
+                data: {{ doctor_data | tojson }},
+                itemStyle: { color: '#667eea' }
+            }]
+        });
+
+        // 热力图
+        {% if heatmap_data %}
+        var hour_labels = {{ heatmap_data.hour_labels | tojson }};
+        var doctor_labels = {{ heatmap_data.doctor_labels | tojson }};
+        var heatmapChart = echarts.init(document.getElementById('heatmap-chart'));
+        heatmapChart.setOption({
+            tooltip: {
+                position: 'top',
+                formatter: function(params) {
+                    return doctor_labels[params.data[0]] + ' @ ' + hour_labels[params.data[1]] + '<br/>叫号量: ' + params.data[2];
+                }
+            },
+            grid: {
+                left: '120',
+                right: '30',
+                top: '30',
+                bottom: '60'
+            },
+            xAxis: {
+                type: 'category',
+                data: {{ heatmap_data.hour_labels | tojson }},
+                splitArea: { show: true }
+            },
+            yAxis: {
+                type: 'category',
+                data: {{ heatmap_data.doctor_labels | tojson }},
+                splitArea: { show: true }
+            },
+            visualMap: {
+                min: 0,
+                max: {{ heatmap_data.max_val }},
+                calculable: true,
+                orient: 'horizontal',
+                left: 'center',
+                bottom: '0',
+                inRange: {
+                    color: ['#e8f8f0', '#27ae60', '#f39c12', '#e74c3c']
+                }
+            },
+            series: [{
+                name: '叫号量',
+                type: 'heatmap',
+                data: {{ heatmap_data.heatmap_data | tojson }},
+                label: { show: true },
+                emphasis: {
+                    itemStyle: {
+                        shadowBlur: 10,
+                        shadowColor: 'rgba(0, 0, 0, 0.5)'
+                    }
+                }
+            }]
+        });
+        {% endif %}
+
+        window.addEventListener('resize', function() {
+            typeChart.resize();
+            severityChart.resize();
+            doctorChart.resize();
+            {% if heatmap_data %}
+            heatmapChart.resize();
+            {% endif %}
+        });
+    </script>
+</body>
+</html>

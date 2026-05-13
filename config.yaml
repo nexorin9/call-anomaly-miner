@@ -1,0 +1,51 @@
+# 叫号异常模式挖掘工具配置文件
+# 使用方法: python -m src.main --input data/call_log.csv --config config.yaml
+
+# 分析参数
+analysis:
+  # 最小支持度阈值 (0-1)
+  min_support: 0.1
+
+  # 时间窗口大小（分钟），留空则不限制
+  time_window: null
+
+  # 最大模式长度
+  max_pattern_length: 5
+
+# 异常检测阈值
+anomaly_detection:
+  # 爽约率阈值 (0-1)
+  no_show_threshold: 0.5
+
+  # 重复叫号率阈值 (0-1)
+  repeat_call_threshold: 0.5
+
+  # 积压阈值（单个医生每小时最大叫号数）
+  backlog_threshold: 20
+
+# 严重程度分级阈值
+severity_thresholds:
+  # 高危阈值
+  high: 60
+
+  # 中危阈值
+  medium: 30
+
+  # 低危阈值
+  low: 0
+
+# 输出设置
+output:
+  # 是否在CLI中显示详细日志
+  verbose: false
+
+  # 报告标题
+  report_title: "叫号异常模式挖掘报告"
+
+# 数据源设置
+data:
+  # 日期时间格式
+  datetime_format: "%Y-%m-%d %H:%M:%S"
+
+  # 时区
+  timezone: "Asia/Shanghai"
